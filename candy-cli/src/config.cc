@@ -14,13 +14,59 @@
 #include <Poco/PatternFormatter.h>
 #include <Poco/Platform.h>
 #include <Poco/String.h>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <sstream>
+#include <stdexcept>
 #include <string>
+
+static std::uint64_t parseLogMaxSize(const std::string &value) {
+    std::string text = Poco::trim(value);
+    if (text.empty()) {
+        throw std::invalid_argument("invalid --log-max-size '" + value + "': expected a positive size such as 10M");
+    }
+
+    std::uint64_t multiplier = 1;
+    const char suffix = text.back();
+    if (suffix == 'K' || suffix == 'k') {
+        multiplier = 1024ULL;
+    } else if (suffix == 'M' || suffix == 'm') {
+        multiplier = 1024ULL * 1024ULL;
+    } else if (suffix == 'G' || suffix == 'g') {
+        multiplier = 1024ULL * 1024ULL * 1024ULL;
+    }
+    if (multiplier != 1) {
+        text.pop_back();
+    }
+    if (text.empty()) {
+        throw std::invalid_argument("invalid --log-max-size '" + value + "': expected a positive size such as 10M");
+    }
+
+    const std::uint64_t limit = static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max());
+    std::uint64_t number = 0;
+    for (const char c : text) {
+        if (c < '0' || c > '9') {
+            throw std::invalid_argument("invalid --log-max-size '" + value + "': expected a positive size such as 10M");
+        }
+        const std::uint64_t digit = static_cast<std::uint64_t>(c - '0');
+        if (number > (limit - digit) / 10) {
+            throw std::invalid_argument("invalid --log-max-size '" + value + "': size is too large");
+        }
+        number = number * 10 + digit;
+    }
+    if (number == 0) {
+        throw std::invalid_argument("invalid --log-max-size '" + value + "': size must be greater than zero");
+    }
+    if (number > limit / multiplier) {
+        throw std::invalid_argument("invalid --log-max-size '" + value + "': size is too large");
+    }
+    return number * multiplier;
+}
 
 Poco::JSON::Object arguments::json() {
     Poco::JSON::Object config;
@@ -165,7 +211,22 @@ int arguments::parse(int argc, char *argv[]) {
 
     program.add_argument("--debug").help("enable debug-level logging.").implicit_value(true);
 
-    program.add_argument("--logdir").help("write logs to <dir>/app.log instead of stderr (10 MiB x 5).").metavar("<path>");
+    program.add_argument("--logdir")
+        .help("write logs to <dir>/app.log instead of stderr; <dir> is created if it does not exist.")
+        .metavar("<dir>");
+
+    program.add_argument("--log-max-size")
+        .help("rotate app.log when it reaches <size>; K, M and G suffixes are 1024-based.")
+        .metavar("<size>")
+        .default_value("10M")
+        .nargs(1);
+
+    program.add_argument("--log-max-backups")
+        .help("retain at most <n> rotated log files in addition to app.log (must be at least 1).")
+        .metavar("<n>")
+        .scan<'i', int>()
+        .default_value(5)
+        .nargs(1);
 
     program.add_epilog("Examples:\n"
                        "  Client with static address:\n"
@@ -193,6 +254,8 @@ int arguments::parse(int argc, char *argv[]) {
         program.set_if_used("--no-timestamp", this->noTimestamp);
         program.set_if_used("--debug", this->debug);
         program.set_if_used("--logdir", this->logDir);
+        program.set_if_used("--log-max-size", this->logMaxSize);
+        program.set_if_used("--log-max-backups", this->logMaxBackups);
         program.set_if_used("--dhcp", this->dhcp);
         program.set_if_used("--sdwan", this->sdwan);
         program.set_if_used("--name", this->name);
@@ -205,6 +268,14 @@ int arguments::parse(int argc, char *argv[]) {
         program.set_if_used("--connections", this->connections);
         program.set_if_used("--discovery", this->discovery);
         program.set_if_used("--route", this->routeCost);
+
+        if ((program.is_used("--log-max-size") || program.is_used("--log-max-backups")) && this->logDir.empty()) {
+            throw std::invalid_argument("--log-max-size and --log-max-backups require --logdir");
+        }
+        if (this->logMaxBackups < 1) {
+            throw std::invalid_argument("--log-max-backups must be at least 1");
+        }
+        const std::uint64_t logMaxBytes = parseLogMaxSize(this->logMaxSize);
 
         bool needShowUsage = [&]() {
             if (this->mode != "client" && this->mode != "server")
@@ -221,16 +292,16 @@ int arguments::parse(int argc, char *argv[]) {
         }
 
         // Log to the console by default; --logdir switches to a rotated file
-        auto makeChannel = [this]() -> Poco::AutoPtr<Poco::Channel> {
+        auto makeChannel = [this, logMaxBytes]() -> Poco::AutoPtr<Poco::Channel> {
             const std::string pattern = this->noTimestamp ? "[%q] %t" : "%Y-%m-%d %H:%M:%S [%q] %t";
             if (this->logDir.empty()) {
                 return new Poco::FormattingChannel(new Poco::PatternFormatter(pattern), new Poco::ConsoleChannel);
             }
             Poco::File(this->logDir).createDirectories();
             Poco::AutoPtr<Poco::FileChannel> pFileChannel = new Poco::FileChannel(this->logDir + "/app.log");
-            pFileChannel->setProperty("rotation", "10 M");
+            pFileChannel->setProperty("rotation", std::to_string(logMaxBytes));
             pFileChannel->setProperty("archive", "number");
-            pFileChannel->setProperty("purgeCount", "5");
+            pFileChannel->setProperty("purgeCount", std::to_string(this->logMaxBackups));
             return new Poco::FormattingChannel(new Poco::PatternFormatter(pattern), pFileChannel);
         };
 
@@ -241,6 +312,7 @@ int arguments::parse(int argc, char *argv[]) {
         }
         return 0;
     } catch (const std::exception &e) {
+        std::cerr << "error: " << e.what() << std::endl;
         std::cout << program.usage() << std::endl;
         exit(1);
     }

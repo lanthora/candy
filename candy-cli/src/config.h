@@ -20,6 +20,8 @@ private:
     bool noTimestamp = false;
     bool debug = false;
     std::string logDir;
+    std::string logMaxSize = "10M";
+    int logMaxBackups = 5;
 
     std::string dhcp;
     std::string sdwan;
