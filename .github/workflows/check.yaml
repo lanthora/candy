@@ -9,9 +9,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: check format
-        uses: jidicula/clang-format-action@v4.11.0
+        uses: jidicula/clang-format-action@v4.19.0
         with:
           check-path: 'src'
           exclude-regex: 'argparse.h'
@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - name: checkout
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
     - name: build
       run: docker build .
 
@@ -30,7 +30,7 @@ jobs:
     - name: depends
       run: brew update && brew install fmt poco spdlog
     - name: checkout
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
     - name: build
       run: |
         if [ "$RUNNER_ARCH" == "ARM64" ]; then
@@ -59,9 +59,9 @@ jobs:
           mingw-w64-ucrt-x86_64-spdlog
           mingw-w64-ucrt-x86_64-poco
     - name: checkout
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
     - name: cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: build
         key: windows-ucrt64-${{ hashFiles('CMakeLists.txt', '.github/workflows/check.yaml', '.github/workflows/release.yaml') }}

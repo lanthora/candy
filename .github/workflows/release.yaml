@@ -11,19 +11,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - name: checkout
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
     - name: setup qemu
-      uses: docker/setup-qemu-action@v3
+      uses: docker/setup-qemu-action@v4
     - name: setup docker buildx
-      uses: docker/setup-buildx-action@v3
+      uses: docker/setup-buildx-action@v4
     - name: login docker hub
-      uses: docker/login-action@v3
+      uses: docker/login-action@v4
       with:
         registry: docker.io
         username: ${{ secrets.DOCKERHUB_USERNAME }}
         password: ${{ secrets.DOCKERHUB_TOKEN }}
     - name: login github container registry
-      uses: docker/login-action@v3
+      uses: docker/login-action@v4
       with:
         registry: ghcr.io
         username: ${{ github.actor }}
@@ -34,7 +34,7 @@ jobs:
         GIT_TAG=${{ github.event.release.tag_name }}
         echo "IMAGE_TAG=${GIT_TAG#v}" >> $GITHUB_ENV
     - name: build and push
-      uses: docker/build-push-action@v5
+      uses: docker/build-push-action@v7
       if: github.event_name == 'release'
       with:
         context: .
@@ -63,9 +63,9 @@ jobs:
           mingw-w64-ucrt-x86_64-spdlog
           mingw-w64-ucrt-x86_64-poco
     - name: checkout
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
     - name: cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: build
         key: windows-ucrt64-${{ hashFiles('CMakeLists.txt', '.github/workflows/check.yaml', '.github/workflows/release.yaml') }}
@@ -85,19 +85,19 @@ jobs:
         GIT_TAG=${{ github.event.release.tag_name }}
         echo "PKGNAME=candy_${GIT_TAG#v}+windows_amd64" >> $GITHUB_ENV
     - name: upload artifact
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: windows-${{ github.event.release.tag_name || github.sha }}
         path: artifact
     - name: zip release
-      uses: thedoctor0/zip-release@0.7.5
+      uses: thedoctor0/zip-release@0.7.6
       if: github.event_name == 'release'
       with:
         type: 'zip'
         filename: ${{ env.PKGNAME }}.zip
         directory: artifact
     - name: upload release
-      uses: softprops/action-gh-release@v2
+      uses: softprops/action-gh-release@v3
       if: github.event_name == 'release'
       with:
         files: artifact/${{ env.PKGNAME }}.zip

@@ -17,7 +17,7 @@ jobs:
       matrix: ${{ steps.fetch.outputs.matrix }}
     steps:
      - name: Checkout to repository
-       uses: actions/checkout@v4
+       uses: actions/checkout@v7
      - name: fetch matrix data
        id: fetch
        run: echo "matrix=$(jq -c . < scripts/standalone.json)" >> $GITHUB_OUTPUT
@@ -31,13 +31,13 @@ jobs:
       WORKSPACE: "/opt"
     steps:
       - name: checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Install UPX
-        uses: crazy-max/ghaction-upx@v3
+        uses: crazy-max/ghaction-upx@v4
         with:
           install-only: true
       - name: cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ env.WORKSPACE }}/toolchains
           key: ${{ matrix.os }}-${{ matrix.arch }}-${{ hashFiles('scripts/build-standalone.sh') }}
@@ -52,7 +52,7 @@ jobs:
           CANDY_UPX: "0"
           CANDY_TGZ: "1"
       - name: upload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: candy-${{ matrix.os }}-${{ matrix.arch }}
           path: ${{ env.WORKSPACE }}/output/${{ matrix.os }}-${{ matrix.arch }}
@@ -65,7 +65,7 @@ jobs:
           mv ${{ env.WORKSPACE }}/output/candy-${{ matrix.os }}-${{ matrix.arch }}.tar.gz $PKG_PATH
           echo "PKG_PATH=$PKG_PATH" >> $GITHUB_ENV
       - name: release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         if: github.event_name == 'release'
         with:
           files: ${{ env.PKG_PATH }}
